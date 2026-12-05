@@ -1,0 +1,220 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerEmail() {
+      return isVerifiedUser() && request.auth.token.email == 'jahanzeb.szabistimclrk@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'jahanzeb.szabistimclrk@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidImageArray(images) {
+      return images is list
+        && images.size() <= 5
+        && (images.size() < 1 || (images[0] is string && images[0].size() >= 1 && images[0].size() <= 350000))
+        && (images.size() < 2 || (images[1] is string && images[1].size() >= 1 && images[1].size() <= 350000))
+        && (images.size() < 3 || (images[2] is string && images[2].size() >= 1 && images[2].size() <= 350000))
+        && (images.size() < 4 || (images[3] is string && images[3].size() >= 1 && images[3].size() <= 350000))
+        && (images.size() < 5 || (images[4] is string && images[4].size() >= 1 && images[4].size() <= 350000));
+    }
+
+    // Validation Blueprint: Product (optional 0-5 images, no prices)
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'nameEn', 'nameUr', 'nameSd', 'category',
+          'descriptionEn', 'descriptionUr', 'descriptionSd',
+          'dimensions', 'inStock', 'badge',
+          'featured', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'nameEn', 'nameUr', 'nameSd', 'category',
+          'descriptionEn', 'descriptionUr', 'descriptionSd',
+          'dimensions', 'images', 'inStock', 'badge',
+          'featured', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 120
+        && data.nameUr is string && data.nameUr.size() >= 1 && data.nameUr.size() <= 140
+        && data.nameSd is string && data.nameSd.size() >= 1 && data.nameSd.size() <= 140
+        && data.category is string && data.category in ['foam', 'sofa', 'bed', 'mattress', 'cushions', 'custom']
+        && data.descriptionEn is string && data.descriptionEn.size() <= 800
+        && data.descriptionUr is string && data.descriptionUr.size() <= 800
+        && data.descriptionSd is string && data.descriptionSd.size() <= 800
+        && data.dimensions is string && data.dimensions.size() <= 100
+        && (!('images' in data) || isValidImageArray(data.images))
+        && data.inStock is bool
+        && data.badge is string && data.badge in ['none', 'sale', 'new']
+        && data.featured is bool
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Review (text testimonials only)
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'customerName', 'area', 'rating', 'commentEn', 'commentUr', 'commentSd', 'isPublished', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'customerName', 'area', 'rating', 'commentEn', 'commentUr', 'commentSd', 'isPublished', 'createdAt'
+        ])
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 80
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 80
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.commentEn is string && data.commentEn.size() <= 500
+        && data.commentUr is string && data.commentUr.size() <= 500
+        && data.commentSd is string && data.commentSd.size() <= 500
+        && data.isPublished is bool
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: CustomRequest (dimensions/details without estimated price)
+    function isValidCustomRequest(data) {
+      return data.keys().hasAll([
+          'userId', 'customerName', 'phone', 'area', 'itemType',
+          'lengthInches', 'widthInches', 'thicknessInches', 'quantity',
+          'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'customerName', 'phone', 'area', 'itemType',
+          'lengthInches', 'widthInches', 'thicknessInches', 'quantity',
+          'notes', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 80
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 120
+        && data.itemType is string && data.itemType in ['foam', 'mattress', 'sofa_cushion', 'custom_furniture']
+        && data.lengthInches is number && data.lengthInches >= 1 && data.lengthInches <= 240
+        && data.widthInches is number && data.widthInches >= 1 && data.widthInches <= 240
+        && data.thicknessInches is number && data.thicknessInches >= 0.5 && data.thicknessInches <= 36
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 100
+        && data.notes is string && data.notes.size() <= 600
+        && data.status is string && data.status in ['pending', 'quoted', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AdminUser
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.role is string && data.role in ['owner', 'manager']
+        && data.createdAt is timestamp;
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isOwnerEmail();
+      allow create: if isValidId(productId)
+        && isAdmin()
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isAdmin()
+        && isValidProduct(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameEn', 'nameUr', 'nameSd', 'category',
+          'descriptionEn', 'descriptionUr', 'descriptionSd', 'dimensions',
+          'images', 'inStock', 'badge', 'featured', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isOwnerEmail();
+      allow create: if isValidId(reviewId)
+        && isAdmin()
+        && isValidReview(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(reviewId)
+        && isAdmin()
+        && isValidReview(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'customerName', 'area', 'rating', 'commentEn', 'commentUr', 'commentSd', 'isPublished'
+        ]);
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    match /customRequests/{requestId} {
+      allow get: if isValidId(requestId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (existing().userId == request.auth.uid || isOwnerEmail());
+      allow create: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidCustomRequest(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidCustomRequest(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status != 'completed' &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'customerName', 'phone', 'area', 'lengthInches', 'widthInches',
+              'thicknessInches', 'quantity', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
+      allow list: if isOwnerEmail();
+      allow create: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+  }
+}

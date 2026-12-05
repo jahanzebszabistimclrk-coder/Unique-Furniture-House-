@@ -1,0 +1,6 @@
+{
+  "name": "Unique Furniture Foam House",
+  "description": "Trusted furniture and orthopedic foam shop in Larkana, Sindh. Shop mattresses, sofas, Sheesham beds, custom-cut foam, and cushions with WhatsApp ordering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
